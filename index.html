@@ -1,0 +1,1659 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Carimbador de Fotos - Lote de 6 Fotos</title>
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            stamp: ['Roboto', 'Segoe UI', 'Helvetica Neue', 'Arial', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Google Fonts: Inter (interface) e Roboto (carimbo padrão de câmera) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto:wght@400;500&display=swap" rel="stylesheet" />
+
+  <!-- JSZip via CDN para geração do pacote .ZIP -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-950 text-slate-100 font-sans antialiased selection:bg-sky-500 selection:text-white overflow-x-hidden">
+
+  <!-- Elemento invisível para garantir o pré-carregamento da fonte Roboto antes de desenhar no Canvas -->
+  <span aria-hidden="true" class="font-stamp font-normal invisible absolute pointer-events-none select-none">
+    08 de Out. de 2026 16:33:29 20M 509250 9563541 Coari
+  </span>
+
+  <!-- ===================================================================== -->
+  <!-- CABEÇALHO FIXO SUPERIOR                                               -->
+  <!-- ===================================================================== -->
+  <header class="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 shadow-lg">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Identidade e Contador -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-emerald-500 flex items-center justify-center shadow-md shadow-sky-500/20 shrink-0">
+          <!-- Ícone Câmera (SVG inline) -->
+          <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+            <circle cx="12" cy="13" r="3"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white truncate">
+              Carimbador de Fotos em Lote
+            </h1>
+            <span id="photoCounterBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700 whitespace-nowrap">
+              0 de 6 fotos prontas
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 truncate">
+            Lote de até 6 fotos (3 dragas) • Carimbo em resolução original
+          </p>
+        </div>
+      </div>
+
+      <!-- Ações Principais -->
+      <div class="flex items-center gap-2.5 w-full sm:w-auto justify-end">
+        <button id="btnClearPhotos" type="button" disabled
+          class="px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition inline-flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">
+          <svg class="w-4 h-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+          </svg>
+          <span>Limpar Fotos</span>
+        </button>
+
+        <button id="btnDownloadZip" type="button" disabled
+          class="px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-gradient-to-r from-sky-500 to-emerald-500 hover:from-sky-400 hover:to-emerald-400 text-white shadow-lg shadow-sky-500/20 transition inline-flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none cursor-pointer">
+          <svg id="zipBtnIcon" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          <span id="zipBtnText">Baixar Lote Completo (.ZIP)</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- CONTEÚDO PRINCIPAL                                                    -->
+  <!-- ===================================================================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- SEÇÃO SUPERIOR: BLOCO 1 (LOGO) + BLOCO 2 (DADOS PADRÃO DO LOTE) -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+      <!-- BLOCO 1: LOGO DO CONSÓRCIO -->
+      <div class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-md">
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <h2 class="text-sm font-semibold text-white flex items-center gap-2">
+              <span class="w-5 h-5 rounded-md bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-xs font-bold flex items-center justify-center">1</span>
+              <span>Logo do Consórcio</span>
+            </h2>
+            <span id="logoStatusBadge" class="px-2.5 py-0.5 text-[11px] font-medium rounded-full bg-slate-800 text-slate-400 border border-slate-700">
+              Nenhuma logo
+            </span>
+          </div>
+
+          <!-- Miniatura e Controles da Logo -->
+          <div class="flex items-center gap-3.5 bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+            <div class="w-24 h-16 rounded-lg bg-slate-800/80 border border-slate-700/80 flex items-center justify-center overflow-hidden shrink-0 p-1">
+              <img id="logoThumbPreview" alt="Miniatura da logo do consórcio" class="hidden max-w-full max-h-full object-contain rounded" />
+              <div id="logoEmptyPlaceholder" class="flex flex-col items-center justify-center text-slate-500 text-[10px] text-center leading-tight px-1">
+                <svg class="w-5 h-5 mb-0.5 text-slate-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
+                </svg>
+                <span>Sem logo</span>
+              </div>
+            </div>
+
+            <div class="flex-1 min-w-0 space-y-2">
+              <p id="logoStatusText" class="text-xs text-slate-400 leading-snug">
+                Envie a imagem original da logo. Ela será salva automaticamente no navegador.
+              </p>
+              <div class="flex flex-wrap items-center gap-2">
+                <label for="logoFileInput"
+                  class="px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 text-xs font-medium cursor-pointer transition inline-flex items-center gap-1.5">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+                  </svg>
+                  <span id="logoUploadBtnLabel">Carregar Logo Original</span>
+                </label>
+                <input id="logoFileInput" type="file" accept="image/*" class="hidden" />
+
+                <button id="btnRemoveLogo" type="button"
+                  class="hidden px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border border-slate-700 hover:border-rose-500/30 text-xs font-medium transition cursor-pointer">
+                  Remover Logo
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Checkbox Discreto: Adicionar fundo branco -->
+        <div class="mt-3 pt-3 border-t border-slate-800/80">
+          <label class="inline-flex items-center gap-2.5 cursor-pointer select-none group">
+            <input id="chkAddWhiteBg" type="checkbox"
+              class="w-4 h-4 rounded border-slate-600 bg-slate-950 text-sky-500 focus:ring-sky-500 focus:ring-offset-slate-900 cursor-pointer" />
+            <span class="text-xs text-slate-400 group-hover:text-slate-300 transition">
+              Adicionar fundo branco <span class="text-slate-500">(use se sua logo for PNG transparente)</span>
+            </span>
+          </label>
+        </div>
+      </div>
+
+      <!-- BLOCO 2: INFORMAÇÕES PADRÃO DO LOTE -->
+      <div class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-md">
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <h2 class="text-sm font-semibold text-white flex items-center gap-2">
+              <span class="w-5 h-5 rounded-md bg-sky-500/15 text-sky-400 border border-sky-500/30 text-xs font-bold flex items-center justify-center">2</span>
+              <span>Informações Padrão do Lote</span>
+            </h2>
+            <span class="text-[11px] text-slate-400">Aplicadas automaticamente às 6 fotos</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3.5">
+            <!-- Data do Lote (manual + atalho de calendário nativo) -->
+            <div class="sm:col-span-6">
+              <label for="sharedDateInput" class="block text-xs font-medium text-slate-300 mb-1.5">
+                Data do Lote <span class="text-slate-500 font-normal">(manual)</span>
+              </label>
+              <div class="flex items-stretch gap-1.5">
+                <input id="sharedDateInput" type="text" placeholder="08 de Out. de 2026" autocomplete="off"
+                  class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700/80 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition" />
+                <div class="relative shrink-0" title="Selecionar data no calendário">
+                  <input id="sharedDatePicker" type="date" aria-label="Escolher data no calendário"
+                    class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
+                  <div class="w-11 h-full rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-sky-400 transition">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+                    </svg>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Zona UTM -->
+            <div class="sm:col-span-2">
+              <label for="sharedUtmInput" class="block text-xs font-medium text-slate-300 mb-1.5">
+                Zona UTM
+              </label>
+              <input id="sharedUtmInput" type="text" value="20M" placeholder="20M" autocomplete="off"
+                class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700/80 text-sm text-white font-mono placeholder-slate-500 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition" />
+            </div>
+
+            <!-- Cidade / Localidade -->
+            <div class="sm:col-span-4">
+              <label for="sharedCityInput" class="block text-xs font-medium text-slate-300 mb-1.5">
+                Cidade / Localidade
+              </label>
+              <input id="sharedCityInput" type="text" value="Coari" placeholder="Coari" autocomplete="off"
+                class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700/80 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Faixa de Upload em Lote (Drag & Drop + Botão) -->
+        <div class="mt-4">
+          <div id="batchDropzone"
+            class="border-2 border-dashed border-sky-500/40 hover:border-sky-400 bg-sky-500/5 hover:bg-sky-500/10 rounded-xl p-3.5 transition flex flex-col sm:flex-row items-center justify-between gap-3 cursor-pointer">
+            <div class="flex items-center gap-3 text-center sm:text-left pointer-events-none">
+              <div class="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-400 border border-sky-500/30 flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="M12 12v9"/><path d="m16 16-4-4-4 4"/>
+                </svg>
+              </div>
+              <div>
+                <p class="text-xs sm:text-sm font-semibold text-white">
+                  Arraste até 6 fotos aqui ou clique para selecionar em lote
+                </p>
+                <p class="text-[11px] text-slate-400">
+                  Preenche automaticamente os slots vazios sem apagar fotos já carregadas
+                </p>
+              </div>
+            </div>
+
+            <label for="batchPhotosInput"
+              class="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs shrink-0 cursor-pointer transition shadow-sm whitespace-nowrap">
+              Escolher até 6 Fotos
+            </label>
+            <input id="batchPhotosInput" type="file" accept="image/*" multiple class="hidden" />
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- BLOCO 3: GRADE COM OS 6 SLOTS DE FOTOS                                -->
+    <!-- ===================================================================== -->
+    <section>
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h2 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+          <span class="w-5 h-5 rounded-md bg-sky-500/15 text-sky-400 border border-sky-500/30 text-xs font-bold flex items-center justify-center">3</span>
+          <span>Fotos do Lote — Horário e Coordenadas UTM</span>
+        </h2>
+        <p class="text-xs text-slate-400">
+          Clique na prévia de qualquer foto para ampliar e conferir o carimbo
+        </p>
+      </div>
+
+      <!-- Grade Responsiva: 1 col (celular), 2 cols (tablet), 3 cols (desktop) -->
+      <div id="photoSlotsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <!-- Cards dos 6 slots renderizados dinamicamente via JS -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- RODAPÉ                                                                -->
+  <!-- ===================================================================== -->
+  <footer class="border-t border-slate-800/80 py-4 px-4 text-center text-xs text-slate-500">
+    Processamento 100% local no navegador • Nenhuma foto é enviada para servidores externos
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL LIGHTBOX DE AMPLIAÇÃO EM ALTA NITIDEZ                           -->
+  <!-- ===================================================================== -->
+  <div id="lightboxModal" role="dialog" aria-modal="true" aria-labelledby="lightboxTitle"
+    class="hidden fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-md flex flex-col p-3 sm:p-6">
+    <div class="max-w-6xl w-full mx-auto flex items-center justify-between gap-3 pb-3 border-b border-slate-800">
+      <div class="min-w-0">
+        <h3 id="lightboxTitle" class="text-sm sm:text-base font-bold text-white truncate">
+          Visualização em Alta Nitidez
+        </h3>
+        <p id="lightboxSubtitle" class="text-xs text-slate-400 truncate">
+          Prévia fiel ao arquivo final exportado
+        </p>
+      </div>
+      <button id="btnCloseLightbox" type="button" aria-label="Fechar ampliação"
+        class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition cursor-pointer shrink-0">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+    <div id="lightboxBody" class="flex-1 flex items-center justify-center overflow-auto py-4">
+      <canvas id="lightboxCanvas" class="max-w-full max-h-[82vh] w-auto h-auto rounded-lg shadow-2xl border border-slate-800"></canvas>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL DE CONFIRMAÇÃO CUSTOMIZADO (SEM window.confirm)                 -->
+  <!-- ===================================================================== -->
+  <div id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle"
+    class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+        </div>
+        <div>
+          <h3 id="confirmTitle" class="text-sm sm:text-base font-bold text-white">Limpar todas as fotos?</h3>
+          <p id="confirmMessage" class="text-xs sm:text-sm text-slate-400 mt-1 leading-relaxed">
+            As 6 fotos e seus campos individuais de horário e coordenadas serão limpos. A logo e os dados padrão (data, zona UTM e cidade) serão mantidos.
+          </p>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2.5 pt-2">
+        <button id="btnCancelConfirm" type="button"
+          class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer">
+          Cancelar
+        </button>
+        <button id="btnAcceptConfirm" type="button"
+          class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer">
+          Sim, limpar fotos
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- NOTIFICAÇÕES FLUTUANTES (TOAST)                                       -->
+  <!-- ===================================================================== -->
+  <div id="toastContainer" aria-live="polite"
+    class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)] pointer-events-none">
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- SCRIPT PRINCIPAL DA APLICAÇÃO                                         -->
+  <!-- ===================================================================== -->
+  <script>
+    (() => {
+      'use strict';
+
+      /***********************************************************************
+       * 1. CONSTANTES E ESTADO CENTRAL DA APLICAÇÃO
+       ***********************************************************************/
+      const TOTAL_SLOTS = 6;
+      const PREVIEW_MAX_WIDTH = 960; // Prévia leve e nítida; exportação usa 100% resolução original
+      const LOGO_STORAGE_MAX_WIDTH = 1000;
+
+      const STORAGE_KEYS = {
+        LOGO: 'carimbador_6fotos_logo_v1',
+        UTM: 'carimbador_6fotos_utm_v1',
+        CITY: 'carimbador_6fotos_city_v1',
+        WHITE_BG: 'carimbador_6fotos_whitebg_v1',
+      };
+
+      const MONTHS_PT = [
+        'Jan.', 'Fev.', 'Mar.', 'Abr.', 'Mai.', 'Jun.',
+        'Jul.', 'Ago.', 'Set.', 'Out.', 'Nov.', 'Dez.'
+      ];
+
+      // Estado dos 6 slots (Foto 1 a Foto 6)
+      const slots = Array.from({ length: TOTAL_SLOTS }, (_, index) => ({
+        index,
+        label: `Foto ${index + 1}`,
+        imageObj: null,
+        objectUrl: null,
+        originalFileName: '',
+        time: '',
+        coords: '',
+      }));
+
+      // Estado da logo do consórcio
+      const logoState = {
+        imageObj: null,
+        dataUrl: null,
+        savedInStorage: false,
+      };
+
+      let isExportingZip = false;
+      let activeLightboxSlotIndex = null;
+
+      /***********************************************************************
+       * 2. REFERÊNCIAS DE ELEMENTOS DO DOM
+       ***********************************************************************/
+      const els = {
+        photoCounterBadge: document.getElementById('photoCounterBadge'),
+        btnClearPhotos: document.getElementById('btnClearPhotos'),
+        btnDownloadZip: document.getElementById('btnDownloadZip'),
+        zipBtnText: document.getElementById('zipBtnText'),
+
+        logoFileInput: document.getElementById('logoFileInput'),
+        logoThumbPreview: document.getElementById('logoThumbPreview'),
+        logoEmptyPlaceholder: document.getElementById('logoEmptyPlaceholder'),
+        logoStatusBadge: document.getElementById('logoStatusBadge'),
+        logoStatusText: document.getElementById('logoStatusText'),
+        logoUploadBtnLabel: document.getElementById('logoUploadBtnLabel'),
+        btnRemoveLogo: document.getElementById('btnRemoveLogo'),
+        chkAddWhiteBg: document.getElementById('chkAddWhiteBg'),
+
+        sharedDateInput: document.getElementById('sharedDateInput'),
+        sharedDatePicker: document.getElementById('sharedDatePicker'),
+        sharedUtmInput: document.getElementById('sharedUtmInput'),
+        sharedCityInput: document.getElementById('sharedCityInput'),
+
+        batchDropzone: document.getElementById('batchDropzone'),
+        batchPhotosInput: document.getElementById('batchPhotosInput'),
+        photoSlotsGrid: document.getElementById('photoSlotsGrid'),
+
+        lightboxModal: document.getElementById('lightboxModal'),
+        lightboxTitle: document.getElementById('lightboxTitle'),
+        lightboxSubtitle: document.getElementById('lightboxSubtitle'),
+        lightboxCanvas: document.getElementById('lightboxCanvas'),
+        btnCloseLightbox: document.getElementById('btnCloseLightbox'),
+
+        confirmModal: document.getElementById('confirmModal'),
+        btnCancelConfirm: document.getElementById('btnCancelConfirm'),
+        btnAcceptConfirm: document.getElementById('btnAcceptConfirm'),
+
+        toastContainer: document.getElementById('toastContainer'),
+      };
+
+      /***********************************************************************
+       * 3. UTILITÁRIOS (TOAST, SANITIZAÇÃO, VALIDAÇÃO DE ARQUIVO, STORAGE)
+       ***********************************************************************/
+      function showToast(message, type = 'info') {
+        const toast = document.createElement('div');
+        const styles = {
+          success: 'bg-slate-900 border-emerald-500/50 text-emerald-100',
+          warning: 'bg-slate-900 border-amber-500/50 text-amber-100',
+          error: 'bg-slate-900 border-rose-500/50 text-rose-100',
+          info: 'bg-slate-900 border-sky-500/50 text-sky-100',
+        };
+        const iconColors = {
+          success: 'text-emerald-400',
+          warning: 'text-amber-400',
+          error: 'text-rose-400',
+          info: 'text-sky-400',
+        };
+        const icons = {
+          success: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
+          warning: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+          error: '<circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>',
+          info: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>',
+        };
+
+        toast.className = `pointer-events-auto flex items-start gap-2.5 px-4 py-3 rounded-xl border shadow-2xl text-xs sm:text-sm font-medium transition-all duration-300 opacity-0 translate-y-2 ${styles[type] || styles.info}`;
+        toast.innerHTML = `
+          <svg class="w-4 h-4 shrink-0 mt-0.5 ${iconColors[type] || iconColors.info}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            ${icons[type] || icons.info}
+          </svg>
+          <span class="leading-snug">${escapeHtml(message)}</span>
+        `;
+
+        els.toastContainer.appendChild(toast);
+
+        // Animação de entrada
+        requestAnimationFrame(() => {
+          toast.classList.remove('opacity-0', 'translate-y-2');
+        });
+
+        // Remove após 4.2 segundos
+        setTimeout(() => {
+          toast.classList.add('opacity-0', 'translate-y-2');
+          setTimeout(() => toast.remove(), 300);
+        }, 4200);
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#039;');
+      }
+
+      function isValidImageFile(file) {
+        if (!file) return false;
+        if (file.type && file.type.startsWith('image/')) return true;
+        return /\.(jpe?g|png|webp|bmp|gif|avif)$/i.test(file.name || '');
+      }
+
+      function sanitizeFileName(name, fallback = 'imagem') {
+        if (!name || typeof name !== 'string') return fallback;
+        const withoutExt = name.replace(/\.[^/.]+$/, '');
+        const cleaned = withoutExt
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-zA-Z0-9_-]+/g, '_')
+          .replace(/_+/g, '_')
+          .replace(/^_+|_+$/g, '')
+          .slice(0, 60);
+        return cleaned || fallback;
+      }
+
+      function safeStorageGet(key, fallback = null) {
+        try {
+          const value = localStorage.getItem(key);
+          return value !== null ? value : fallback;
+        } catch {
+          return fallback;
+        }
+      }
+
+      function safeStorageSet(key, value) {
+        try {
+          localStorage.setItem(key, value);
+          return true;
+        } catch {
+          return false;
+        }
+      }
+
+      function safeStorageRemove(key) {
+        try {
+          localStorage.removeItem(key);
+        } catch {
+          // Ignora silenciosamente se storage estiver bloqueado
+        }
+      }
+
+      function cleanPastedCoords(raw) {
+        return String(raw || '')
+          .replace(/[\r\n\t]+/g, ' ')
+          .replace(/\s{2,}/g, ' ')
+          .trim();
+      }
+
+      function escapeRegExp(str) {
+        return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      }
+
+      /***********************************************************************
+       * 4. MOTOR DE RENDERIZAÇÃO DO CARIMBO NO CANVAS
+       *    (Mesma função para prévia, lightbox e exportação original)
+       ***********************************************************************/
+      function getStampLines(slot) {
+        const dateText = els.sharedDateInput.value.trim();
+        const timeText = slot.time.trim();
+        const utmZone = els.sharedUtmInput.value.trim();
+        const cityText = els.sharedCityInput.value.trim();
+
+        // Normaliza espaços múltiplos nas coordenadas
+        let coordsText = cleanPastedCoords(slot.coords);
+
+        // Prevenção de duplicação: se o usuário colou "20M 509250 9563541" e a zona já é "20M"
+        if (utmZone && coordsText) {
+          const dupPrefixRegex = new RegExp(`^${escapeRegExp(utmZone)}\\s+`, 'i');
+          if (dupPrefixRegex.test(coordsText)) {
+            coordsText = coordsText.replace(dupPrefixRegex, '').trim();
+          }
+        }
+
+        // Linha 1: [Data] [Horário]
+        const line1 = [dateText, timeText].filter(Boolean).join(' ');
+
+        // Linha 2: [Zona UTM]  [Coordenadas] (dois espaços entre zona e números)
+        let line2 = '';
+        if (utmZone && coordsText) {
+          line2 = `${utmZone}  ${coordsText}`;
+        } else {
+          line2 = utmZone || coordsText;
+        }
+
+        // Linha 3: [Cidade]
+        const line3 = cityText;
+
+        // Retorna apenas linhas não vazias
+        return [line1, line2, line3].filter(Boolean);
+      }
+
+      /**
+       * Desenha a foto com a logo e a legenda padronizada em qualquer canvas alvo.
+       * @param {HTMLCanvasElement} targetCanvas
+       * @param {Object} slot
+       * @param {number|null} maxWidth - null para resolução 100% original
+       */
+      function renderStampedCanvas(targetCanvas, slot, maxWidth = null) {
+        if (!targetCanvas || !slot || !slot.imageObj) return false;
+
+        const img = slot.imageObj;
+        const naturalW = img.naturalWidth || img.width;
+        const naturalH = img.naturalHeight || img.height;
+        if (!naturalW || !naturalH) return false;
+
+        // Calcula dimensões finais mantendo exatamente a proporção original
+        let W = naturalW;
+        let H = naturalH;
+        if (maxWidth && naturalW > maxWidth) {
+          const scale = maxWidth / naturalW;
+          W = Math.round(naturalW * scale);
+          H = Math.round(naturalH * scale);
+        }
+
+        targetCanvas.width = W;
+        targetCanvas.height = H;
+
+        const ctx = targetCanvas.getContext('2d');
+        if (!ctx) return false;
+
+        // Alta qualidade de interpolação
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+
+        // 1. Desenha a foto base
+        ctx.drawImage(img, 0, 0, W, H);
+
+        // 2. Desenha a Logo do Consórcio no canto superior esquerdo (se carregada)
+        if (logoState.imageObj) {
+          const logoImg = logoState.imageObj;
+          const logoNatW = logoImg.naturalWidth || logoImg.width;
+          const logoNatH = logoImg.naturalHeight || logoImg.height;
+
+          if (logoNatW > 0 && logoNatH > 0) {
+            const logoAspect = logoNatW / logoNatH;
+            const marginLeft = W * 0.006;
+            const marginTop = H * 0.012;
+
+            // Largura alvo ~23% da imagem, com trava de altura máxima de 28% da altura
+            let logoW = W * 0.23;
+            let logoH = logoW / logoAspect;
+            const maxLogoH = H * 0.28;
+
+            if (logoH > maxLogoH) {
+              logoH = maxLogoH;
+              logoW = logoH * logoAspect;
+            }
+
+            const addWhiteBg = els.chkAddWhiteBg.checked;
+
+            ctx.save();
+            // Sombra projetada suave proporcional à largura da imagem
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+            ctx.shadowBlur = Math.max(2, W * 0.015);
+            ctx.shadowOffsetX = W * 0.004;
+            ctx.shadowOffsetY = W * 0.006;
+
+            if (addWhiteBg) {
+              // Retângulo branco exato sob a logo com sombra aplicada nele
+              ctx.fillStyle = '#FFFFFF';
+              ctx.fillRect(marginLeft, marginTop, logoW, logoH);
+
+              // Desativa sombra antes de desenhar a logo sobre o fundo branco
+              ctx.shadowColor = 'transparent';
+              ctx.shadowBlur = 0;
+              ctx.shadowOffsetX = 0;
+              ctx.shadowOffsetY = 0;
+              ctx.drawImage(logoImg, marginLeft, marginTop, logoW, logoH);
+            } else {
+              ctx.drawImage(logoImg, marginLeft, marginTop, logoW, logoH);
+            }
+            ctx.restore();
+          }
+        }
+
+        // 3. Desenha a Legenda de Texto no canto inferior direito (até 3 linhas)
+        const lines = getStampLines(slot);
+        if (lines.length > 0) {
+          const fontFamily = "'Roboto', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
+          let fontSize = Math.max(12, Math.round(H * 0.044));
+
+          ctx.save();
+          ctx.font = `400 ${fontSize}px ${fontFamily}`;
+
+          // Proteção contra estouro lateral em fotos verticais / 4:3 (máx. 85% da largura)
+          let maxLineWidth = 0;
+          for (const line of lines) {
+            const measured = ctx.measureText(line).width;
+            if (measured > maxLineWidth) maxLineWidth = measured;
+          }
+
+          const maxAllowedWidth = W * 0.85;
+          if (maxLineWidth > maxAllowedWidth && maxLineWidth > 0) {
+            fontSize = Math.max(10, Math.floor(fontSize * (maxAllowedWidth / maxLineWidth)));
+            ctx.font = `400 ${fontSize}px ${fontFamily}`;
+          }
+
+          const lineHeight = fontSize * 1.22;
+          const rightX = W - (W * 0.015);
+          const bottomY = H - (H * 0.015);
+
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'bottom';
+          ctx.fillStyle = '#FFFFFF';
+
+          // Sombra escura suave e nítida para leitura sobre água e céu
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.78)';
+          ctx.shadowBlur = Math.max(2, fontSize * 0.22);
+          ctx.shadowOffsetX = Math.max(1, fontSize * 0.06);
+          ctx.shadowOffsetY = Math.max(1, fontSize * 0.08);
+
+          // Desenha de baixo para cima para manter o alinhamento inferior exato
+          for (let i = 0; i < lines.length; i++) {
+            const text = lines[lines.length - 1 - i];
+            const yPos = bottomY - (i * lineHeight);
+            ctx.fillText(text, rightX, yPos);
+          }
+
+          ctx.restore();
+        }
+
+        return true;
+      }
+
+      function renderSlotPreview(slotIndex) {
+        const slot = slots[slotIndex];
+        const canvas = document.getElementById(`slotCanvas_${slotIndex}`);
+        if (!canvas || !slot.imageObj) return;
+
+        renderStampedCanvas(canvas, slot, PREVIEW_MAX_WIDTH);
+
+        // Se o modal Lightbox estiver aberto nesta foto, atualiza também
+        if (activeLightboxSlotIndex === slotIndex && !els.lightboxModal.classList.contains('hidden')) {
+          renderStampedCanvas(els.lightboxCanvas, slot, null);
+        }
+      }
+
+      function renderAllPreviews() {
+        for (let i = 0; i < TOTAL_SLOTS; i++) {
+          if (slots[i].imageObj) {
+            renderSlotPreview(i);
+          }
+        }
+      }
+
+      /***********************************************************************
+       * 5. GERENCIAMENTO DA LOGO (UPLOAD, OTIMIZAÇÃO E PERSISTÊNCIA)
+       ***********************************************************************/
+      function updateLogoUI() {
+        if (logoState.imageObj && logoState.dataUrl) {
+          els.logoThumbPreview.src = logoState.dataUrl;
+          els.logoThumbPreview.classList.remove('hidden');
+          els.logoEmptyPlaceholder.classList.add('hidden');
+          els.logoUploadBtnLabel.textContent = 'Trocar Logo';
+          els.btnRemoveLogo.classList.remove('hidden');
+
+          if (logoState.savedInStorage) {
+            els.logoStatusBadge.textContent = 'Salva no navegador';
+            els.logoStatusBadge.className = 'px-2.5 py-0.5 text-[11px] font-medium rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+            els.logoStatusText.textContent = 'Logo salva automaticamente no navegador.';
+          } else {
+            els.logoStatusBadge.textContent = 'Ativa nesta sessão';
+            els.logoStatusBadge.className = 'px-2.5 py-0.5 text-[11px] font-medium rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30';
+            els.logoStatusText.textContent = 'Logo carregada para esta sessão (armazenamento local indisponível).';
+          }
+        } else {
+          els.logoThumbPreview.removeAttribute('src');
+          els.logoThumbPreview.classList.add('hidden');
+          els.logoEmptyPlaceholder.classList.remove('hidden');
+          els.logoUploadBtnLabel.textContent = 'Carregar Logo Original';
+          els.btnRemoveLogo.classList.add('hidden');
+          els.logoStatusBadge.textContent = 'Nenhuma logo';
+          els.logoStatusBadge.className = 'px-2.5 py-0.5 text-[11px] font-medium rounded-full bg-slate-800 text-slate-400 border border-slate-700';
+          els.logoStatusText.textContent = 'Envie a imagem original da logo. Ela será salva automaticamente no navegador.';
+        }
+      }
+
+      /**
+       * Otimiza a logo para até 1000px de largura com alta qualidade antes de salvar em localStorage.
+       */
+      function optimizeLogoForStorage(img, originalMimeType) {
+        const natW = img.naturalWidth || img.width;
+        const natH = img.naturalHeight || img.height;
+
+        const targetW = natW > LOGO_STORAGE_MAX_WIDTH ? LOGO_STORAGE_MAX_WIDTH : natW;
+        const targetH = Math.max(1, Math.round(natH * (targetW / natW)));
+
+        const offCanvas = document.createElement('canvas');
+        offCanvas.width = targetW;
+        offCanvas.height = targetH;
+
+        const ctx = offCanvas.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+
+        // Preserva PNG para transparência; para JPEG usa qualidade alta 0.92
+        const preferredMime = originalMimeType === 'image/jpeg' ? 'image/jpeg' : 'image/png';
+        const dataUrl = preferredMime === 'image/jpeg'
+          ? offCanvas.toDataURL('image/jpeg', 0.92)
+          : offCanvas.toDataURL('image/png');
+
+        offCanvas.width = 0;
+        offCanvas.height = 0;
+        return dataUrl;
+      }
+
+      function saveLogoSafely(img, originalMimeType) {
+        let dataUrl = optimizeLogoForStorage(img, originalMimeType);
+        let saved = false;
+
+        try {
+          localStorage.setItem(STORAGE_KEYS.LOGO, dataUrl);
+          saved = true;
+        } catch (err) {
+          // Fallback caso ultrapasse QuotaExceededError: tenta JPEG 0.88 redimensionado para 800px
+          try {
+            const natW = img.naturalWidth || img.width;
+            const natH = img.naturalHeight || img.height;
+            const fallbackW = Math.min(natW, 800);
+            const fallbackH = Math.max(1, Math.round(natH * (fallbackW / natW)));
+
+            const fbCanvas = document.createElement('canvas');
+            fbCanvas.width = fallbackW;
+            fbCanvas.height = fallbackH;
+            const ctx = fbCanvas.getContext('2d');
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, fallbackW, fallbackH);
+            ctx.drawImage(img, 0, 0, fallbackW, fallbackH);
+
+            const smallerDataUrl = fbCanvas.toDataURL('image/jpeg', 0.88);
+            fbCanvas.width = 0;
+            fbCanvas.height = 0;
+
+            localStorage.setItem(STORAGE_KEYS.LOGO, smallerDataUrl);
+            dataUrl = smallerDataUrl;
+            saved = true;
+          } catch {
+            saved = false;
+          }
+        }
+
+        return { dataUrl, saved };
+      }
+
+      function handleLogoFileSelection(file) {
+        if (!isValidImageFile(file)) {
+          showToast('Arquivo inválido. Selecione uma imagem (PNG, JPG ou WEBP) para a logo.', 'error');
+          return;
+        }
+
+        const tempUrl = URL.createObjectURL(file);
+        const img = new Image();
+
+        img.onload = () => {
+          URL.revokeObjectURL(tempUrl);
+          const { dataUrl, saved } = saveLogoSafely(img, file.type);
+
+          // Carrega a versão final otimizada para manter 100% de consistência
+          const finalImg = new Image();
+          finalImg.onload = () => {
+            logoState.imageObj = finalImg;
+            logoState.dataUrl = dataUrl;
+            logoState.savedInStorage = saved;
+            updateLogoUI();
+            renderAllPreviews();
+            showToast(
+              saved
+                ? 'Logo salva automaticamente no navegador!'
+                : 'Logo aplicada nesta sessão (espaço do navegador cheio).',
+              saved ? 'success' : 'warning'
+            );
+          };
+          finalImg.onerror = () => {
+            showToast('Não foi possível processar a imagem da logo.', 'error');
+          };
+          finalImg.src = dataUrl;
+        };
+
+        img.onerror = () => {
+          URL.revokeObjectURL(tempUrl);
+          showToast('Não foi possível ler o arquivo da logo. Verifique se a imagem não está corrompida.', 'error');
+        };
+
+        img.src = tempUrl;
+      }
+
+      function restoreSavedLogo() {
+        const storedLogo = safeStorageGet(STORAGE_KEYS.LOGO);
+        if (!storedLogo) {
+          updateLogoUI();
+          return;
+        }
+
+        const img = new Image();
+        img.onload = () => {
+          logoState.imageObj = img;
+          logoState.dataUrl = storedLogo;
+          logoState.savedInStorage = true;
+          updateLogoUI();
+          renderAllPreviews();
+        };
+        img.onerror = () => {
+          safeStorageRemove(STORAGE_KEYS.LOGO);
+          updateLogoUI();
+        };
+        img.src = storedLogo;
+      }
+
+      function removeLogo() {
+        logoState.imageObj = null;
+        logoState.dataUrl = null;
+        logoState.savedInStorage = false;
+        safeStorageRemove(STORAGE_KEYS.LOGO);
+        updateLogoUI();
+        renderAllPreviews();
+        showToast('Logo removida com sucesso.', 'info');
+      }
+
+      /***********************************************************************
+       * 6. CONSTRUÇÃO E ATUALIZAÇÃO DOS 6 SLOTS DE FOTOS
+       ***********************************************************************/
+      function buildPhotoSlotsGrid() {
+        els.photoSlotsGrid.innerHTML = '';
+
+        slots.forEach((slot) => {
+          const i = slot.index;
+          const card = document.createElement('article');
+          card.id = `slotCard_${i}`;
+          card.className = 'bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-md flex flex-col transition hover:border-slate-700';
+
+          card.innerHTML = `
+            <!-- Cabeçalho do Slot -->
+            <div class="px-3.5 py-2.5 bg-slate-950/70 border-b border-slate-800 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-6 h-6 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300 text-xs font-bold flex items-center justify-center shrink-0">
+                  ${i + 1}
+                </span>
+                <div class="min-w-0">
+                  <span class="text-xs sm:text-sm font-semibold text-white block leading-tight">${slot.label}</span>
+                  <span id="slotMeta_${i}" class="text-[11px] text-slate-500 block truncate">Vazio</span>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-1.5 shrink-0">
+                <label for="slotFileInput_${i}"
+                  class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 text-xs font-medium cursor-pointer transition inline-flex items-center gap-1">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+                  </svg>
+                  <span id="slotUploadLabel_${i}">Enviar</span>
+                </label>
+                <input id="slotFileInput_${i}" type="file" accept="image/*" class="hidden" />
+
+                <button id="slotRemoveBtn_${i}" type="button" title="Remover ${slot.label}" aria-label="Remover ${slot.label}"
+                  class="hidden w-7 h-7 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border border-slate-700 hover:border-rose-500/30 transition flex items-center justify-center cursor-pointer">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Área de Prévia / Dropzone Individual -->
+            <div id="slotDropArea_${i}" class="relative aspect-[16/10] w-full bg-slate-950 border-b border-slate-800 flex items-center justify-center overflow-hidden group">
+              <!-- Estado Vazio (clicável para enviar) -->
+              <label id="slotEmptyState_${i}" for="slotFileInput_${i}"
+                class="w-full h-full flex flex-col items-center justify-center p-4 text-center cursor-pointer hover:bg-slate-900/60 transition">
+                <div class="w-11 h-11 rounded-2xl bg-slate-900 border border-slate-800 text-slate-500 group-hover:text-sky-400 group-hover:border-sky-500/40 flex items-center justify-center mb-2 transition">
+                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
+                  </svg>
+                </div>
+                <span class="text-xs font-medium text-slate-300">Clique ou solte a ${slot.label} aqui</span>
+                <span class="text-[11px] text-slate-500 mt-0.5">JPG, PNG ou WEBP</span>
+              </label>
+
+              <!-- Estado Preenchido (Canvas em tempo real + clique para Lightbox) -->
+              <div id="slotFilledState_${i}" class="hidden w-full h-full relative flex items-center justify-center cursor-zoom-in bg-slate-950">
+                <canvas id="slotCanvas_${i}" class="max-w-full max-h-full w-auto h-auto object-contain"></canvas>
+                <div class="absolute inset-0 bg-slate-950/35 opacity-0 group-hover:opacity-100 transition flex items-center justify-center pointer-events-none">
+                  <span class="px-3 py-1.5 rounded-xl bg-slate-900/90 text-white text-xs font-medium inline-flex items-center gap-1.5 shadow-lg border border-slate-700">
+                    <svg class="w-3.5 h-3.5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/>
+                    </svg>
+                    Ampliar prévia
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Campos Individuais: Horário e Coordenadas UTM -->
+            <div class="p-3.5 space-y-3 flex-1 flex flex-col justify-between bg-slate-900">
+              <div class="space-y-2.5">
+                <!-- Horário (100% manual) -->
+                <div>
+                  <label for="slotTimeInput_${i}" class="block text-[11px] font-medium text-slate-400 mb-1">
+                    Horário <span class="text-slate-500 font-normal">(HH:MM:SS)</span>
+                  </label>
+                  <input id="slotTimeInput_${i}" type="text" inputmode="numeric" maxlength="8" placeholder="16:33:29" autocomplete="off"
+                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-sm text-white font-mono placeholder-slate-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition" />
+                </div>
+
+                <!-- Coordenadas UTM (manual) -->
+                <div>
+                  <label for="slotCoordsInput_${i}" class="flex items-center justify-between text-[11px] font-medium text-slate-400 mb-1">
+                    <span>Coordenadas UTM</span>
+                    <span id="slotUtmHint_${i}" class="font-mono text-sky-400/90">${escapeHtml(els.sharedUtmInput.value.trim())}</span>
+                  </label>
+                  <input id="slotCoordsInput_${i}" type="text" placeholder="509250 9563541" autocomplete="off"
+                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-sm text-white font-mono placeholder-slate-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition" />
+                </div>
+              </div>
+
+              <!-- Rodapé do Card: Download Individual -->
+              <div class="pt-1">
+                <button id="slotDownloadBtn_${i}" type="button" disabled
+                  class="w-full py-2 px-3 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition inline-flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">
+                  <svg class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+                  </svg>
+                  <span>Baixar esta foto</span>
+                </button>
+              </div>
+            </div>
+          `;
+
+          els.photoSlotsGrid.appendChild(card);
+          bindSlotEvents(i);
+        });
+      }
+
+      function bindSlotEvents(slotIndex) {
+        const fileInput = document.getElementById(`slotFileInput_${slotIndex}`);
+        const removeBtn = document.getElementById(`slotRemoveBtn_${slotIndex}`);
+        const dropArea = document.getElementById(`slotDropArea_${slotIndex}`);
+        const filledState = document.getElementById(`slotFilledState_${slotIndex}`);
+        const timeInput = document.getElementById(`slotTimeInput_${slotIndex}`);
+        const coordsInput = document.getElementById(`slotCoordsInput_${slotIndex}`);
+        const downloadBtn = document.getElementById(`slotDownloadBtn_${slotIndex}`);
+
+        // Upload individual no slot (sempre limpando input.value)
+        fileInput.addEventListener('change', (e) => {
+          const files = e.target.files;
+          if (files && files.length > 0) {
+            loadPhotoIntoSlot(slotIndex, files[0]);
+          }
+          e.target.value = '';
+        });
+
+        // Remover foto individual
+        removeBtn.addEventListener('click', () => {
+          clearSingleSlotPhoto(slotIndex);
+          showToast(`${slots[slotIndex].label} removida.`, 'info');
+        });
+
+        // Ampliar no Lightbox ao clicar na prévia
+        filledState.addEventListener('click', () => {
+          openLightbox(slotIndex);
+        });
+
+        // Drag & Drop diretamente no card
+        ['dragenter', 'dragover'].forEach((evt) => {
+          dropArea.addEventListener(evt, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropArea.classList.add('ring-2', 'ring-inset', 'ring-sky-400', 'bg-sky-500/10');
+          });
+        });
+
+        ['dragleave', 'drop'].forEach((evt) => {
+          dropArea.addEventListener(evt, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropArea.classList.remove('ring-2', 'ring-inset', 'ring-sky-400', 'bg-sky-500/10');
+          });
+        });
+
+        dropArea.addEventListener('drop', (e) => {
+          const files = e.dataTransfer?.files;
+          if (!files || files.length === 0) return;
+
+          if (files.length === 1) {
+            loadPhotoIntoSlot(slotIndex, files[0]);
+          } else {
+            handleBatchFiles(files);
+          }
+        });
+
+        // Campo Horário: formatação inteligente sem travar Backspace ou edição no meio
+        timeInput.addEventListener('input', (e) => {
+          const input = e.target;
+          let val = input.value;
+          const isDeleting = e.inputType && e.inputType.startsWith('delete');
+          const cursorAtEnd = input.selectionStart === val.length && input.selectionEnd === val.length;
+
+          if (!isDeleting) {
+            // Se colou ou digitou exatamente 6 dígitos seguidos (ex: 163329 -> 16:33:29)
+            if (/^\d{6}$/.test(val)) {
+              val = `${val.slice(0, 2)}:${val.slice(2, 4)}:${val.slice(4, 6)}`;
+              input.value = val;
+            } else if (cursorAtEnd && e.inputType === 'insertText') {
+              // Insere ":" apenas ao digitar o 3º ou 5º dígito no final (nunca trava Backspace)
+              if (/^\d{3}$/.test(val)) {
+                val = `${val.slice(0, 2)}:${val.slice(2)}`;
+                input.value = val;
+              } else if (/^\d{2}:\d{3}$/.test(val)) {
+                val = `${val.slice(0, 5)}:${val.slice(5)}`;
+                input.value = val;
+              }
+            }
+          }
+
+          slots[slotIndex].time = input.value;
+          renderSlotPreview(slotIndex);
+          updateHeaderState();
+        });
+
+        timeInput.addEventListener('blur', (e) => {
+          const digitsOnly = e.target.value.trim();
+          if (/^\d{6}$/.test(digitsOnly)) {
+            const formatted = `${digitsOnly.slice(0, 2)}:${digitsOnly.slice(2, 4)}:${digitsOnly.slice(4, 6)}`;
+            e.target.value = formatted;
+            slots[slotIndex].time = formatted;
+            renderSlotPreview(slotIndex);
+          }
+        });
+
+        // Campo Coordenadas UTM: limpa espaços extras, tabs e quebras ao colar do WhatsApp/Excel
+        coordsInput.addEventListener('paste', (e) => {
+          const pasted = (e.clipboardData || window.clipboardData)?.getData('text');
+          if (typeof pasted === 'string') {
+            e.preventDefault();
+            const cleaned = cleanPastedCoords(pasted);
+            const input = e.target;
+            const start = input.selectionStart ?? input.value.length;
+            const end = input.selectionEnd ?? input.value.length;
+            const merged = cleanPastedCoords(
+              input.value.slice(0, start) + cleaned + input.value.slice(end)
+            );
+            input.value = merged;
+            slots[slotIndex].coords = merged;
+            renderSlotPreview(slotIndex);
+            updateHeaderState();
+          }
+        });
+
+        coordsInput.addEventListener('input', (e) => {
+          slots[slotIndex].coords = e.target.value;
+          renderSlotPreview(slotIndex);
+          updateHeaderState();
+        });
+
+        // Download individual desta foto
+        downloadBtn.addEventListener('click', () => {
+          downloadSinglePhoto(slotIndex);
+        });
+      }
+
+      function updateSlotCardUI(slotIndex) {
+        const slot = slots[slotIndex];
+        const emptyState = document.getElementById(`slotEmptyState_${slotIndex}`);
+        const filledState = document.getElementById(`slotFilledState_${slotIndex}`);
+        const removeBtn = document.getElementById(`slotRemoveBtn_${slotIndex}`);
+        const uploadLabel = document.getElementById(`slotUploadLabel_${slotIndex}`);
+        const metaEl = document.getElementById(`slotMeta_${slotIndex}`);
+        const downloadBtn = document.getElementById(`slotDownloadBtn_${slotIndex}`);
+
+        if (slot.imageObj) {
+          emptyState.classList.add('hidden');
+          filledState.classList.remove('hidden');
+          removeBtn.classList.remove('hidden');
+          uploadLabel.textContent = 'Trocar';
+          metaEl.textContent = `${slot.imageObj.naturalWidth} × ${slot.imageObj.naturalHeight}px`;
+          metaEl.className = 'text-[11px] text-emerald-400/90 block truncate';
+          downloadBtn.disabled = false;
+        } else {
+          emptyState.classList.remove('hidden');
+          filledState.classList.add('hidden');
+          removeBtn.classList.add('hidden');
+          uploadLabel.textContent = 'Enviar';
+          metaEl.textContent = 'Vazio';
+          metaEl.className = 'text-[11px] text-slate-500 block truncate';
+          downloadBtn.disabled = true;
+
+          // Libera memória do canvas quando vazio
+          const canvas = document.getElementById(`slotCanvas_${slotIndex}`);
+          if (canvas) {
+            canvas.width = 0;
+            canvas.height = 0;
+          }
+        }
+
+        updateHeaderState();
+      }
+
+      function updateHeaderState() {
+        const loadedCount = slots.filter((s) => Boolean(s.imageObj)).length;
+        const hasAnyIndividualInput = slots.some((s) => s.time.trim() !== '' || s.coords.trim() !== '');
+
+        els.photoCounterBadge.textContent = `${loadedCount} de ${TOTAL_SLOTS} ${loadedCount === 1 ? 'foto pronta' : 'fotos prontas'}`;
+        if (loadedCount > 0) {
+          els.photoCounterBadge.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 whitespace-nowrap';
+        } else {
+          els.photoCounterBadge.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700 whitespace-nowrap';
+        }
+
+        els.btnDownloadZip.disabled = loadedCount === 0 || isExportingZip;
+        els.btnClearPhotos.disabled = (loadedCount === 0 && !hasAnyIndividualInput) || isExportingZip;
+      }
+
+      /***********************************************************************
+       * 7. CARREGAMENTO E LIMPEZA DE FOTOS (COM CONTROLE DE MEMÓRIA)
+       ***********************************************************************/
+      function revokeSlotMemory(slot) {
+        if (slot.objectUrl) {
+          URL.revokeObjectURL(slot.objectUrl);
+          slot.objectUrl = null;
+        }
+        slot.imageObj = null;
+        slot.originalFileName = '';
+      }
+
+      function clearSingleSlotPhoto(slotIndex) {
+        const slot = slots[slotIndex];
+        revokeSlotMemory(slot);
+        updateSlotCardUI(slotIndex);
+
+        if (activeLightboxSlotIndex === slotIndex) {
+          closeLightbox();
+        }
+      }
+
+      function clearAllPhotosAndIndividualFields() {
+        for (let i = 0; i < TOTAL_SLOTS; i++) {
+          const slot = slots[i];
+          revokeSlotMemory(slot);
+          slot.time = '';
+          slot.coords = '';
+
+          const timeInput = document.getElementById(`slotTimeInput_${i}`);
+          const coordsInput = document.getElementById(`slotCoordsInput_${i}`);
+          if (timeInput) timeInput.value = '';
+          if (coordsInput) coordsInput.value = '';
+
+          updateSlotCardUI(i);
+        }
+        closeLightbox();
+        showToast('Fotos e campos individuais limpos. Logo e dados padrão mantidos.', 'info');
+      }
+
+      function loadPhotoIntoSlot(slotIndex, file) {
+        if (!isValidImageFile(file)) {
+          showToast(`"${file?.name || 'Arquivo'}" não é uma imagem válida.`, 'error');
+          return Promise.resolve(false);
+        }
+
+        return new Promise((resolve) => {
+          const newObjectUrl = URL.createObjectURL(file);
+          const img = new Image();
+
+          img.onload = () => {
+            const slot = slots[slotIndex];
+            // Libera o objectUrl anterior deste slot para evitar vazamento de memória
+            if (slot.objectUrl) {
+              URL.revokeObjectURL(slot.objectUrl);
+            }
+
+            slot.imageObj = img;
+            slot.objectUrl = newObjectUrl;
+            slot.originalFileName = file.name || `Foto_${slotIndex + 1}.jpg`;
+
+            updateSlotCardUI(slotIndex);
+            renderSlotPreview(slotIndex);
+            resolve(true);
+          };
+
+          img.onerror = () => {
+            URL.revokeObjectURL(newObjectUrl);
+            showToast(`Erro ao carregar "${file.name}". Verifique o arquivo.`, 'error');
+            resolve(false);
+          };
+
+          img.src = newObjectUrl;
+        });
+      }
+
+      /**
+       * Regra inteligente de preenchimento em lote:
+       * - Se houver slots vazios, preenche os vazios sem sobrescrever as fotos já carregadas.
+       * - Se todos os 6 slots já estiverem ocupados, substitui a partir do slot 1.
+       * - Se selecionar mais de 6 arquivos (ou mais do que cabem), carrega respeitando o limite de 6 e exibe aviso claro.
+       */
+      async function handleBatchFiles(fileList) {
+        const allFiles = Array.from(fileList || []);
+        if (allFiles.length === 0) return;
+
+        const validFiles = allFiles.filter(isValidImageFile);
+        const invalidCount = allFiles.length - validFiles.length;
+
+        if (invalidCount > 0) {
+          showToast(`${invalidCount} arquivo(s) ignorado(s) por não serem imagens válidas.`, 'warning');
+        }
+
+        if (validFiles.length === 0) return;
+
+        const emptyIndices = slots
+          .filter((s) => !s.imageObj)
+          .map((s) => s.index);
+
+        let targetIndices = [];
+        let exceededLimit = false;
+
+        if (emptyIndices.length > 0) {
+          // Preenche primeiro os slots vazios disponíveis sem sobrescrever os ocupados
+          targetIndices = emptyIndices;
+          if (validFiles.length > emptyIndices.length) {
+            exceededLimit = true;
+          }
+        } else {
+          // Todos os 6 slots estão ocupados: substitui a partir do Slot 1
+          targetIndices = slots.map((s) => s.index);
+          if (validFiles.length > TOTAL_SLOTS) {
+            exceededLimit = true;
+          }
+        }
+
+        const filesToLoad = validFiles.slice(0, targetIndices.length);
+        const loadPromises = filesToLoad.map((file, idx) =>
+          loadPhotoIntoSlot(targetIndices[idx], file)
+        );
+
+        const results = await Promise.all(loadPromises);
+        const successCount = results.filter(Boolean).length;
+
+        if (exceededLimit) {
+          showToast(
+            `Limite de ${TOTAL_SLOTS} slots atingido: ${successCount} ${successCount === 1 ? 'foto carregada' : 'fotos carregadas'} e o restante foi ignorado.`,
+            'warning'
+          );
+        } else if (successCount > 0) {
+          showToast(
+            `${successCount} ${successCount === 1 ? 'foto carregada' : 'fotos carregadas'} com sucesso!`,
+            'success'
+          );
+        }
+      }
+
+      /***********************************************************************
+       * 8. MODAL LIGHTBOX E CONFIRMAÇÃO CUSTOMIZADA
+       ***********************************************************************/
+      function openLightbox(slotIndex) {
+        const slot = slots[slotIndex];
+        if (!slot || !slot.imageObj) return;
+
+        activeLightboxSlotIndex = slotIndex;
+        els.lightboxTitle.textContent = `${slot.label} — ${slot.originalFileName}`;
+        els.lightboxSubtitle.textContent = `Resolução original: ${slot.imageObj.naturalWidth} × ${slot.imageObj.naturalHeight}px`;
+
+        renderStampedCanvas(els.lightboxCanvas, slot, null);
+        els.lightboxModal.classList.remove('hidden');
+        document.body.classList.add('overflow-hidden');
+      }
+
+      function closeLightbox() {
+        activeLightboxSlotIndex = null;
+        els.lightboxModal.classList.add('hidden');
+        document.body.classList.remove('overflow-hidden');
+        els.lightboxCanvas.width = 0;
+        els.lightboxCanvas.height = 0;
+      }
+
+      function openClearConfirmModal() {
+        els.confirmModal.classList.remove('hidden');
+      }
+
+      function closeClearConfirmModal() {
+        els.confirmModal.classList.add('hidden');
+      }
+
+      /***********************************************************************
+       * 9. EXPORTAÇÃO INDIVIDUAL E PACOTE .ZIP (RESOLUÇÃO 100% ORIGINAL)
+       ***********************************************************************/
+      function canvasToJpegBlob(canvas, quality = 0.94) {
+        return new Promise((resolve, reject) => {
+          try {
+            canvas.toBlob(
+              (blob) => {
+                if (blob) {
+                  resolve(blob);
+                } else {
+                  reject(new Error('Falha ao gerar arquivo JPEG.'));
+                }
+              },
+              'image/jpeg',
+              quality
+            );
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+
+      function triggerBlobDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+      }
+
+      async function renderSlotToOriginalBlob(slot) {
+        const exportCanvas = document.createElement('canvas');
+        try {
+          const ok = renderStampedCanvas(exportCanvas, slot, null);
+          if (!ok) throw new Error(`Não foi possível renderizar ${slot.label}.`);
+          const blob = await canvasToJpegBlob(exportCanvas, 0.94);
+          return blob;
+        } finally {
+          // Libera memória de GPU/RAM imediatamente após exportar cada foto
+          exportCanvas.width = 0;
+          exportCanvas.height = 0;
+        }
+      }
+
+      function buildSafeOutputPhotoName(slot) {
+        const prefix = `Foto_0${slot.index + 1}`;
+        const baseClean = sanitizeFileName(slot.originalFileName, '');
+        // Evita redundância tipo Foto_01_Foto_01
+        if (!baseClean || baseClean.toLowerCase() === prefix.toLowerCase()) {
+          return `${prefix}.jpg`;
+        }
+        return `${prefix}_${baseClean}.jpg`;
+      }
+
+      async function downloadSinglePhoto(slotIndex) {
+        const slot = slots[slotIndex];
+        if (!slot || !slot.imageObj) return;
+
+        const btn = document.getElementById(`slotDownloadBtn_${slotIndex}`);
+        const originalHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.textContent = 'Gerando foto...';
+
+        try {
+          const blob = await renderSlotToOriginalBlob(slot);
+          const filename = buildSafeOutputPhotoName(slot);
+          triggerBlobDownload(blob, filename);
+          showToast(`${slot.label} baixada em resolução original!`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast(`Erro ao exportar ${slot.label}. Tente novamente.`, 'error');
+        } finally {
+          btn.innerHTML = originalHtml;
+          btn.disabled = !slot.imageObj;
+        }
+      }
+
+      async function downloadAllAsZip() {
+        const filledSlots = slots.filter((s) => Boolean(s.imageObj));
+        if (filledSlots.length === 0) {
+          showToast('Carregue pelo menos uma foto antes de baixar o lote.', 'warning');
+          return;
+        }
+
+        // Verifica se a biblioteca JSZip foi carregada (ex.: usuário sem internet)
+        if (typeof JSZip === 'undefined') {
+          showToast(
+            'A biblioteca de compactação (.ZIP) não pôde ser carregada. Verifique sua conexão com a internet ou use o botão "Baixar esta foto" em cada imagem.',
+            'error'
+          );
+          return;
+        }
+
+        isExportingZip = true;
+        updateHeaderState();
+        const defaultBtnLabel = 'Baixar Lote Completo (.ZIP)';
+
+        try {
+          const zip = new JSZip();
+          const total = filledSlots.length;
+
+          // Exportação sequencial assíncrona para não congelar o navegador em alta resolução
+          for (let i = 0; i < total; i++) {
+            const slot = filledSlots[i];
+            els.zipBtnText.textContent = `Processando ${i + 1}/${total}...`;
+
+            // Pequena pausa para permitir a atualização visual do progresso na UI
+            await new Promise((r) => setTimeout(r, 25));
+
+            const blob = await renderSlotToOriginalBlob(slot);
+            const safeName = buildSafeOutputPhotoName(slot);
+            zip.file(safeName, blob);
+          }
+
+          els.zipBtnText.textContent = 'Compactando .ZIP...';
+          await new Promise((r) => setTimeout(r, 25));
+
+          const zipBlob = await zip.generateAsync({
+            type: 'blob',
+            compression: 'STORE', // JPEG já é comprimido: STORE é muito mais rápido e usa menos memória
+          });
+
+          const rawDate = els.sharedDateInput.value.trim();
+          const zipFileName = rawDate
+            ? `Fotos_${sanitizeFileName(rawDate, 'Lote')}.zip`
+            : 'Lote_Fotos.zip';
+
+          triggerBlobDownload(zipBlob, zipFileName);
+          showToast(
+            `Pacote ${zipFileName} gerado com ${total} ${total === 1 ? 'foto' : 'fotos'}!`,
+            'success'
+          );
+        } catch (err) {
+          console.error('Erro ao gerar ZIP:', err);
+          showToast('Ocorreu um erro ao gerar o arquivo .ZIP. Você pode baixar as fotos individualmente.', 'error');
+        } finally {
+          isExportingZip = false;
+          els.zipBtnText.textContent = defaultBtnLabel;
+          updateHeaderState();
+        }
+      }
+
+      /***********************************************************************
+       * 10. INICIALIZAÇÃO E EVENTOS GLOBAIS
+       ***********************************************************************/
+      function restoreSavedPreferences() {
+        const savedUtm = safeStorageGet(STORAGE_KEYS.UTM);
+        if (savedUtm !== null) els.sharedUtmInput.value = savedUtm;
+
+        const savedCity = safeStorageGet(STORAGE_KEYS.CITY);
+        if (savedCity !== null) els.sharedCityInput.value = savedCity;
+
+        const savedWhiteBg = safeStorageGet(STORAGE_KEYS.WHITE_BG);
+        els.chkAddWhiteBg.checked = savedWhiteBg === 'true';
+      }
+
+      function updateUtmHintsInCards() {
+        const utm = els.sharedUtmInput.value.trim();
+        for (let i = 0; i < TOTAL_SLOTS; i++) {
+          const hint = document.getElementById(`slotUtmHint_${i}`);
+          if (hint) hint.textContent = utm;
+        }
+      }
+
+      function init() {
+        restoreSavedPreferences();
+        buildPhotoSlotsGrid();
+        restoreSavedLogo();
+        updateHeaderState();
+
+        // Eventos da Logo
+        els.logoFileInput.addEventListener('change', (e) => {
+          const file = e.target.files?.[0];
+          if (file) handleLogoFileSelection(file);
+          e.target.value = '';
+        });
+
+        els.btnRemoveLogo.addEventListener('click', removeLogo);
+
+        els.chkAddWhiteBg.addEventListener('change', (e) => {
+          safeStorageSet(STORAGE_KEYS.WHITE_BG, String(e.target.checked));
+          renderAllPreviews();
+        });
+
+        // Eventos dos Dados Padrão do Lote
+        els.sharedDateInput.addEventListener('input', () => {
+          renderAllPreviews();
+        });
+
+        els.sharedDatePicker.addEventListener('change', (e) => {
+          const val = e.target.value;
+          if (!val) return;
+          const parts = val.split('-');
+          if (parts.length === 3) {
+            const [yyyy, mm, dd] = parts;
+            const monthIdx = parseInt(mm, 10) - 1;
+            if (monthIdx >= 0 && monthIdx < 12) {
+              els.sharedDateInput.value = `${dd} de ${MONTHS_PT[monthIdx]} de ${yyyy}`;
+              renderAllPreviews();
+            }
+          }
+        });
+
+        els.sharedUtmInput.addEventListener('input', (e) => {
+          safeStorageSet(STORAGE_KEYS.UTM, e.target.value);
+          updateUtmHintsInCards();
+          renderAllPreviews();
+        });
+
+        els.sharedCityInput.addEventListener('input', (e) => {
+          safeStorageSet(STORAGE_KEYS.CITY, e.target.value);
+          renderAllPreviews();
+        });
+
+        // Eventos de Upload em Lote (Botão + Drag & Drop)
+        els.batchPhotosInput.addEventListener('change', (e) => {
+          if (e.target.files && e.target.files.length > 0) {
+            handleBatchFiles(e.target.files);
+          }
+          e.target.value = '';
+        });
+
+        // Permite clicar em qualquer ponto da faixa de dropzone para abrir o seletor
+        els.batchDropzone.addEventListener('click', (e) => {
+          if (e.target.closest('label[for="batchPhotosInput"]') || e.target === els.batchPhotosInput) {
+            return;
+          }
+          els.batchPhotosInput.click();
+        });
+
+        ['dragenter', 'dragover'].forEach((evt) => {
+          els.batchDropzone.addEventListener(evt, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            els.batchDropzone.classList.add('border-sky-400', 'bg-sky-500/15');
+          });
+        });
+
+        ['dragleave', 'drop'].forEach((evt) => {
+          els.batchDropzone.addEventListener(evt, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            els.batchDropzone.classList.remove('border-sky-400', 'bg-sky-500/15');
+          });
+        });
+
+        els.batchDropzone.addEventListener('drop', (e) => {
+          if (e.dataTransfer?.files?.length) {
+            handleBatchFiles(e.dataTransfer.files);
+          }
+        });
+
+        // Botões do Cabeçalho
+        els.btnDownloadZip.addEventListener('click', downloadAllAsZip);
+        els.btnClearPhotos.addEventListener('click', openClearConfirmModal);
+
+        // Modal de Confirmação de Limpeza
+        els.btnCancelConfirm.addEventListener('click', closeClearConfirmModal);
+        els.btnAcceptConfirm.addEventListener('click', () => {
+          closeClearConfirmModal();
+          clearAllPhotosAndIndividualFields();
+        });
+        els.confirmModal.addEventListener('click', (e) => {
+          if (e.target === els.confirmModal) closeClearConfirmModal();
+        });
+
+        // Modal Lightbox
+        els.btnCloseLightbox.addEventListener('click', closeLightbox);
+        els.lightboxModal.addEventListener('click', (e) => {
+          if (e.target === els.lightboxModal || e.target.id === 'lightboxBody') {
+            closeLightbox();
+          }
+        });
+
+        // Tecla Escape fecha modais abertos
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            if (!els.lightboxModal.classList.contains('hidden')) closeLightbox();
+            if (!els.confirmModal.classList.contains('hidden')) closeClearConfirmModal();
+          }
+        });
+
+        // Re-renderiza caso a fonte Roboto termine de carregar após a renderização inicial
+        if (document.fonts && document.fonts.ready) {
+          document.fonts.ready.then(() => {
+            renderAllPreviews();
+          });
+        }
+      }
+
+      window.addEventListener('DOMContentLoaded', init);
+    })();
+  </script>
+</body>
+</html>
